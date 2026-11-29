@@ -29,7 +29,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'ndk;28.2.13676358'
+      - name: Resolve APK ABI
+        env:
+          KYN_ARCH: ${{ inputs.architecture }}
+        run: echo "ORG_GRADLE_PROJECT_kynhostAbi=$(runtime/build.sh "$KYN_ARCH" --abi)" >> "$GITHUB_ENV"
+      - name: Run source checks
+        run: |
+          set -o pipefail
+          (cd reference && python3 -B -m unittest -v) 2>&1 | tee source-tests.log
+          node --test reference/test_baileys_link.mjs 2>&1 | tee adapter-tests.log
       - run: docker info && df -h
       - uses: actions/cache@v4
         id: runtime
@@ -44,10 +53,25 @@ jobs:
         run: |
           set -o pipefail
           runtime/build.sh "$KYN_ARCH" 2>&1 | tee runtime-build.log
-      - run: |
+      - name: Build and lint debug APK
+        run: |
           set -o pipefail
-          (cd reference && python3 -B -m unittest -v) 2>&1 | tee source-tests.log
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee gradle-build.log
+      - name: Verify APK runtime and terminal entries
+        run: |
+          python3 - <<'PY'
+          import os
+          from zipfile import ZipFile
+          abi = os.environ["ORG_GRADLE_PROJECT_kynhostAbi"]
+          with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
+              names = set(apk.namelist())
+              required = {f"assets/runtime/{abi}.zip", "assets/baileys/kynhost-link.mjs"}
+              required.update(f"lib/{abi}/{name}" for name in (
+                  "libtermux.so", "libnode_exec.so", "libgit_exec.so", "libsetsid_exec.so"))
+              assert required <= names, f"Missing APK entries: {sorted(required - names)}"
+              assert all(name.startswith(f"lib/{abi}/") for name in names if name.startswith("lib/"))
+          PY
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
       - if: inputs.release
         env:
           KYN_KEYSTORE: ${{ secrets.KYN_KEYSTORE_BASE64 }}
@@ -74,6 +98,6 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/KynHost.apk
             *-build.log
-            source-tests.log
+            *-tests.log
             gradle-release.log
             app/build/reports/
