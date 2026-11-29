@@ -1,0 +1,7 @@
+.gradle/
+**/build/
+.runtime-build/
+app/src/main/assets/runtime/
+app/src/main/jniLibs/
+local.properties
+__pycache__/

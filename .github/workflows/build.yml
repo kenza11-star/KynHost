@@ -1,0 +1,106 @@
+name: Build KynHost
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        type: choice
+        description: Device ABI (check Build.SUPPORTED_ABIS)
+        options: [aarch64, arm, x86_64, i686]
+        required: true
+      runner:
+        type: choice
+        description: Runner with Docker and native build capacity
+        options: [ubuntu-24.04, self-hosted]
+        required: true
+      release:
+        type: boolean
+        description: Sign with the persistent release keystore
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'ndk;28.2.13676358'
+      - name: Resolve APK ABI
+        env:
+          KYN_ARCH: ${{ inputs.architecture }}
+        run: |
+          abi="$(runtime/build.sh "$KYN_ARCH" --abi)"
+          echo "ORG_GRADLE_PROJECT_kynhostAbi=$abi" >> "$GITHUB_ENV"
+      - name: Run source checks
+        run: |
+          set -o pipefail
+          (cd reference && python3 -B -m unittest -v) 2>&1 | tee source-tests.log
+          node --test reference/test_baileys_link.mjs 2>&1 | tee adapter-tests.log
+      - run: docker info && df -h
+      - uses: actions/cache@v4
+        id: runtime
+        with:
+          path: |
+            app/src/main/assets/runtime
+            app/src/main/jniLibs
+          key: kyn-runtime-${{ runner.os }}-${{ inputs.architecture }}-${{ hashFiles('runtime/upstreams.lock', 'runtime/build.sh', 'runtime/package.py') }}
+      - if: steps.runtime.outputs.cache-hit != 'true'
+        env:
+          KYN_ARCH: ${{ inputs.architecture }}
+        run: |
+          set -o pipefail
+          runtime/build.sh "$KYN_ARCH" 2>&1 | tee runtime-build.log
+      - name: Build and lint debug APK
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee gradle-build.log
+      - name: Verify APK runtime and terminal entries
+        id: verify_debug
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 runtime/verify_apk.py "$apk" "$ORG_GRADLE_PROJECT_kynhostAbi"
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify "$apk"
+      - if: inputs.release
+        id: verify_release
+        env:
+          KYN_KEYSTORE: ${{ secrets.KYN_KEYSTORE_BASE64 }}
+          KYN_STORE_PASSWORD: ${{ secrets.KYN_STORE_PASSWORD }}
+          KYN_KEY_PASSWORD: ${{ secrets.KYN_KEY_PASSWORD }}
+          KYN_KEY_ALIAS: ${{ secrets.KYN_KEY_ALIAS }}
+        run: |
+          set -o pipefail
+          umask 077
+          test -n "$KYN_KEYSTORE"
+          keyfile=$(mktemp)
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$KYN_KEYSTORE" | base64 --decode > "$keyfile"
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee gradle-release.log
+          tools="${ANDROID_HOME}/build-tools/35.0.0"
+          "$tools/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/kyn-aligned.apk"
+          "$tools/apksigner" sign --ks "$keyfile" --ks-key-alias "$KYN_KEY_ALIAS" --ks-pass env:KYN_STORE_PASSWORD --key-pass env:KYN_KEY_PASSWORD --out app/build/outputs/apk/release/KynHost.apk "$RUNNER_TEMP/kyn-aligned.apk"
+          "$tools/apksigner" verify app/build/outputs/apk/release/KynHost.apk
+          python3 runtime/verify_apk.py app/build/outputs/apk/release/KynHost.apk "$ORG_GRADLE_PROJECT_kynhostAbi"
+      - if: always() && steps.verify_debug.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kynhost-${{ inputs.architecture }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - if: always() && steps.verify_release.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kynhost-${{ inputs.architecture }}-release
+          path: app/build/outputs/apk/release/KynHost.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kynhost-${{ inputs.architecture }}-logs
+          path: |
+            *-build.log
+            *-tests.log
+            gradle-release.log
+            app/build/reports/

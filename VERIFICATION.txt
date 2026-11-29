@@ -1,0 +1,57 @@
+KynHost source verification
+
+Implemented
+- Vendored terminal-emulator, terminal-view and PTY JNI unchanged from the
+  Termux app revision in runtime/upstreams.lock. Added an interactive Bash
+  terminal with Android keyboard, clipboard and session cleanup.
+- Added passphrase-encrypted session export and restore via Android's document
+  picker. Archives use AES-256-GCM with a salted PBKDF2 key. Restore authenticates
+  before staging and preserves the previous session after an interrupted swap.
+- The Baileys adapter ships inside the app. Compatible projects can import it
+  from KYNHOST_BAILEYS_ADAPTER and use kynhostAuthState(useMultiFileAuthState,
+  fallback) with attachKynHostLink(socket, saveCreds, optionalPhone).
+  KYNHOST_AUTH_DIR defaults to HOME/session. Set KYNHOST_AUTH_PATH in project
+  ENV for existing auth directories relative to the bot root or with ~/ for HOME.
+- Persisted Wake/Sleep intent, boot recovery after unlock, process-group
+  supervision, bounded crash recovery, and notification actions. The V2
+  dashboard shows process-group CPU and RSS, uptime, and real operation status.
+- The Android 35 SDK rejected the existing Process.pid() calls. The setsid
+  launcher now reports the actual group PID before exec. CI selects a single
+  APK ABI, builds JNI, audits runtime ELF dependencies and verifies APK entries
+  and signing. Provisioning runs real Node, npm and Git version checks.
+
+Passed
+- Direct Android 35 SDK source compilation of the app and Termux Java sources
+  with Kotlin 2.0.21 and the Compose compiler. Resource IDs were supplied for
+  the source-only check. JNI C syntax passed with NDK r28c for all four
+  Android ABIs. Gradle 8.9 configured all three projects for arm64-v8a.
+- Four JVM tests for the PID handshake and encrypted session round trip,
+  tamper and password rejection, and interrupted restore recovery.
+- Three Python tests covering import and synthetic Android ELF packaging,
+  permissions, symlinks and ABI rejection. The packager also passed with
+  synthetic Android arm64 ELFs built by the NDK. One Node test exercised the
+  Baileys adapter with socket event fixtures.
+- actionlint, Bash syntax, Android XML parsing, the pinned package prefix
+  /data/data/com.kynx.kynhost/files/usr, and byte comparison of vendored sources.
+
+Pending
+- The supplied archive had no Git remote. No matching accessible KynHost
+  workflow was found in GitHub and Runzumi lacked workspace consent. The
+  latest run logs and a CI rerun were unavailable.
+- No local APK assembly was run. Full runtime cross-compilation, APK lint and
+  signing, POCO C71 ABI and execution, boot recovery, interactive PTY behavior,
+  Git network commands, and live WhatsApp pairing remain unverified.
+
+Final integration audit
+- Traced dashboard and dialog controls through their callbacks, service commands,
+  project storage, document picker and Termux JNI bindings. The UI source is
+  unchanged. Android 15 foreground-service and boot declarations were checked.
+- Reproduced delayed exit detection when a descendant held stdout open. The
+  service now observes process exit independently and drains output after group
+  cleanup. Compiled the changed service against the Android 35 SDK.
+- CI now propagates ABI resolver failures. Debug and release uploads require
+  signature verification and complete bootstrap-to-APK library mappings.
+  Logs remain available on failure.
+- Passed 4 Python tests, 4 JVM tests, 1 Node test, workflow lint, all four ABI
+  mappings, Gradle configuration and NDK JNI syntax for all four target ABIs.
+  APK checks used fixtures. Runtime and APK assembly were not rerun.
