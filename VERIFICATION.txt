@@ -1,0 +1,54 @@
+Source checkpoint, not a verified full runtime.
+
+Reviewed pinned checkouts of Termux app, packages, services, boot, and Baileys.
+Used Termux packages' source bootstrap builder and Termux app's link manifest
+format and Gradle wrapper. Termux services and boot were inspected but are
+not bundled. Baileys example APIs were inspected; there is no app pairing
+adapter yet. Imported npm projects retain their original dependencies.
+License notices are included for the inspected repositories that ship them.
+
+Passed: two reference importer tests, runtime build script bash syntax,
+workflow YAML parsing, and synthetic package tests covering ELF placement,
+symlink metadata and rejection of an ABI mismatch. Synthetic fixtures do
+not validate Android ELF execution, linker namespaces, SELinux or APK packaging.
+
+Not run by request: local Gradle build, lint, APK assembly, device test.
+CI and full cross-compilation are unexecuted. Availability of all packages
+for each ABI, runtime dependency closure, linker execution through symlinks,
+on-device npm/Git and stop behavior remain unverified. The upstream Docker
+builder image is not pinned to a digest. Runner capacity is unmeasured.
+
+Pending implementation: private GitHub import, arbitrary argv commands, simultaneous
+bot execution, auto-recovery, Baileys QR/code integration, interactive PTY,
+CPU and RAM telemetry, encrypted session backup/restore, Wake notification action,
+safe reboot recovery, and full V2 power dashboard. No publication or upload.
+
+Final source iteration: added public GitHub default-branch import over HTTPS
+through the existing staged ZIP importer, saved per-project npm startup scripts,
+a foreground notification Sleep action, and monotonic process uptime.
+The GitHub path imports source only. It does not automatically execute code.
+These Android changes were inspected statically and were not compiled or tested
+on a device. Re-ran 2 reference importer tests successfully and parsed the
+workflow YAML, manifest XML, and runtime packager Python. Bash syntax passed.
+
+Latest changes: visible-process telemetry reads proc stat and VmRSS, with
+unavailable readings displayed as a dash. Samples represent the launcher
+process only, not the entire node process tree. Opt-in per-project recovery
+retries nonzero process exits at 2, 4, and 8 seconds. Sleep cancels pending
+retry. Android runtime behavior and compilation remain unverified.
+Two reference ZIP tests passed again. Shell syntax, manifest XML, workflow
+YAML and packager Python syntax checks passed. No local APK compilation.
+Still pending: integrated Baileys linking, Termux PTY, session backup/restore,
+reboot recovery, full V2 dashboard and CI/device verification.
+
+Continuous implementation update
+- Added opt-in adapter for compatible Baileys projects. It exposes actual QR
+  payloads or pairing codes through private files without logging them. Import
+  attachKynHostLink from integrations/baileys/kynhost-link.mjs and call it once
+  with an existing socket, credential callback, and optional international
+  digits-only number. Keep the auth folder in project storage or HOME.
+- Added QR/code dialog and a circular power control with haptic feedback.
+- Node syntax check and two reference ZIP tests passed. Baileys live pairing
+  and Android build/device behavior were not tested.
+- Remaining gaps: native Termux terminal, encrypted backup/restore, reboot
+  recovery, full V2 layout, and CI/device runtime verification.
