@@ -1,7 +1,7 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.android.application") version "8.7.3"
+    id("org.jetbrains.kotlin.android") version "2.0.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
 }
 android {
     namespace = "com.kynx.kynhost"
@@ -9,18 +9,14 @@ android {
     defaultConfig {
         applicationId = "com.kynx.kynhost"
         minSdk = 26
-        providers.gradleProperty("kynhostAbi").orNull?.let { ndk.abiFilters += it }
         targetSdk = 35
         versionCode = 1
         versionName = "0.2-runtime-checkpoint"
     }
     buildFeatures { compose = true }
-    sourceSets.getByName("main").assets.srcDirs(rootProject.file("integrations"), rootProject.file("runtime/licenses"))
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } }
 }
 dependencies {
-    testImplementation("junit:junit:4.13.2")
-    implementation(project(":terminal-view"))
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.activity:activity-compose:1.10.1")
