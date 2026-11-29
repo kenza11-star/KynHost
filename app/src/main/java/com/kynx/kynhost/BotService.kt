@@ -119,25 +119,24 @@ class BotService : Service() {
         mutableRunning.value = if (install) null else project to since
         mutableStatus.value = if (install) "Memasang dependensi…" else "Proses $project dimulai"
         startForeground(RUNTIME_NOTIFICATION, notification(project, mutableStatus.value, running = true))
-        reader = scope.launch {
-            val exit = try {
-                withContext(Dispatchers.IO) {
-                    process.process.inputStream.reader().use { input ->
-                        val buffer = CharArray(2048)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            ensureActive()
-                            mutableConsole.value = (mutableConsole.value + String(buffer, 0, count)).takeLast(8192)
-                        }
+        reader = scope.launch(Dispatchers.IO) {
+            try {
+                process.process.inputStream.reader().use { input ->
+                    val buffer = CharArray(2048)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        ensureActive()
+                        mutableConsole.value = (mutableConsole.value + String(buffer, 0, count)).takeLast(8192)
                     }
-                    process.process.waitFor()
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                -1
+            } catch (error: java.io.IOException) {
+                ensureActive()
+                android.util.Log.w("KynHost", "Bot output stream closed with an error", error)
             }
+        }
+        scope.launch {
+            val exit = runInterruptible(Dispatchers.IO) { process.process.waitFor() }
             commands.withLock {
                 if (child !== process) return@withLock
                 try {
@@ -187,8 +186,11 @@ class BotService : Service() {
     }
 
     private suspend fun stopBot() {
-        if (reader != currentCoroutineContext()[Job]) reader?.cancel()
         withContext(Dispatchers.IO) { controller.stop(child) }
+        reader?.let { output ->
+            withTimeoutOrNull(250) { output.join() }
+            output.cancel()
+        }
         reader = null
         child = null
         mutableActive.value = null

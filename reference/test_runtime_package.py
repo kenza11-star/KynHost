@@ -46,3 +46,34 @@ class RuntimePackageTest(unittest.TestCase):
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn("ELF ABI mismatch", failed.stderr)
             self.assertFalse((root / "wrong/assets/runtime/arm64-v8a.zip").exists())
+
+
+class ApkPackageTest(unittest.TestCase):
+    def test_missing_runtime_mapping_and_foreign_abi_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bootstrap = root / "runtime.zip"
+            with ZipFile(bootstrap, "w") as archive:
+                archive.writestr("KYNHOST-LINKS", "@native/libkyn_extra.so←bin/bash")
+                archive.writestr("KYNHOST-EXECUTABLES", "")
+            apk = root / "fixture.apk"
+            verify = Path(__file__).resolve().parents[1] / "runtime/verify_apk.py"
+            with ZipFile(apk, "w") as archive:
+                archive.write(bootstrap, "assets/runtime/arm64-v8a.zip")
+                archive.writestr("assets/baileys/kynhost-link.mjs", "")
+                for library in ("libtermux.so", "libnode_exec.so", "libgit_exec.so", "libsetsid_exec.so"):
+                    archive.writestr(f"lib/arm64-v8a/{library}", "")
+
+            failed = subprocess.run(["python3", verify, apk, "arm64-v8a"], capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("Missing APK entries: ['lib/arm64-v8a/libkyn_extra.so']", failed.stderr)
+
+            with ZipFile(apk, "a") as archive:
+                archive.writestr("lib/arm64-v8a/libkyn_extra.so", "")
+            subprocess.run(["python3", verify, apk, "arm64-v8a"], check=True)
+
+            with ZipFile(apk, "a") as archive:
+                archive.write(bootstrap, "assets/runtime/x86_64.zip")
+            failed = subprocess.run(["python3", verify, apk, "arm64-v8a"], capture_output=True, text=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("Unexpected APK ABI entries: ['assets/runtime/x86_64.zip']", failed.stderr)

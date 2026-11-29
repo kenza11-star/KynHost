@@ -41,3 +41,17 @@ Pending
 - No local APK assembly was run. Full runtime cross-compilation, APK lint and
   signing, POCO C71 ABI and execution, boot recovery, interactive PTY behavior,
   Git network commands, and live WhatsApp pairing remain unverified.
+
+Final integration audit
+- Traced dashboard and dialog controls through their callbacks, service commands,
+  project storage, document picker and Termux JNI bindings. The UI source is
+  unchanged. Android 15 foreground-service and boot declarations were checked.
+- Reproduced delayed exit detection when a descendant held stdout open. The
+  service now observes process exit independently and drains output after group
+  cleanup. Compiled the changed service against the Android 35 SDK.
+- CI now propagates ABI resolver failures. Debug and release uploads require
+  signature verification and complete bootstrap-to-APK library mappings.
+  Logs remain available on failure.
+- Passed 4 Python tests, 4 JVM tests, 1 Node test, workflow lint, all four ABI
+  mappings, Gradle configuration and NDK JNI syntax for all four target ABIs.
+  APK checks used fixtures. Runtime and APK assembly were not rerun.

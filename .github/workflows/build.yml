@@ -33,7 +33,9 @@ jobs:
       - name: Resolve APK ABI
         env:
           KYN_ARCH: ${{ inputs.architecture }}
-        run: echo "ORG_GRADLE_PROJECT_kynhostAbi=$(runtime/build.sh "$KYN_ARCH" --abi)" >> "$GITHUB_ENV"
+        run: |
+          abi="$(runtime/build.sh "$KYN_ARCH" --abi)"
+          echo "ORG_GRADLE_PROJECT_kynhostAbi=$abi" >> "$GITHUB_ENV"
       - name: Run source checks
         run: |
           set -o pipefail
@@ -58,21 +60,13 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee gradle-build.log
       - name: Verify APK runtime and terminal entries
+        id: verify_debug
         run: |
-          python3 - <<'PY'
-          import os
-          from zipfile import ZipFile
-          abi = os.environ["ORG_GRADLE_PROJECT_kynhostAbi"]
-          with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
-              names = set(apk.namelist())
-              required = {f"assets/runtime/{abi}.zip", "assets/baileys/kynhost-link.mjs"}
-              required.update(f"lib/{abi}/{name}" for name in (
-                  "libtermux.so", "libnode_exec.so", "libgit_exec.so", "libsetsid_exec.so"))
-              assert required <= names, f"Missing APK entries: {sorted(required - names)}"
-              assert all(name.startswith(f"lib/{abi}/") for name in names if name.startswith("lib/"))
-          PY
-          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 runtime/verify_apk.py "$apk" "$ORG_GRADLE_PROJECT_kynhostAbi"
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify "$apk"
       - if: inputs.release
+        id: verify_release
         env:
           KYN_KEYSTORE: ${{ secrets.KYN_KEYSTORE_BASE64 }}
           KYN_STORE_PASSWORD: ${{ secrets.KYN_STORE_PASSWORD }}
@@ -90,13 +84,22 @@ jobs:
           "$tools/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/kyn-aligned.apk"
           "$tools/apksigner" sign --ks "$keyfile" --ks-key-alias "$KYN_KEY_ALIAS" --ks-pass env:KYN_STORE_PASSWORD --key-pass env:KYN_KEY_PASSWORD --out app/build/outputs/apk/release/KynHost.apk "$RUNNER_TEMP/kyn-aligned.apk"
           "$tools/apksigner" verify app/build/outputs/apk/release/KynHost.apk
-      - if: always()
+          python3 runtime/verify_apk.py app/build/outputs/apk/release/KynHost.apk "$ORG_GRADLE_PROJECT_kynhostAbi"
+      - if: always() && steps.verify_debug.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: kynhost-${{ inputs.architecture }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - if: always() && steps.verify_release.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kynhost-${{ inputs.architecture }}-release
+          path: app/build/outputs/apk/release/KynHost.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kynhost-${{ inputs.architecture }}-logs
           path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/KynHost.apk
             *-build.log
             *-tests.log
             gradle-release.log
