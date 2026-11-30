@@ -20,7 +20,11 @@ internal fun LinkDialog(file: File, close: () -> Unit) {
     LaunchedEffect(file) {
         while (true) {
             payload = withContext(Dispatchers.IO) {
-                runCatching { file.takeIf { it.isFile && it.length() in 1..8192 && System.currentTimeMillis() - it.lastModified() < 120000 }?.readText() }.getOrNull()
+                runCatching {
+                    val data = file.takeIf { it.isFile && it.length() in 1..8192 }?.readText()
+                    if (data != null && (JSONObject(data).has("connection") ||
+                        System.currentTimeMillis() - file.lastModified() in 0..120000)) data else null
+                }.getOrNull()
             }
             delay(1000)
         }
@@ -29,7 +33,9 @@ internal fun LinkDialog(file: File, close: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text("Tautkan WhatsApp") }, text = {
         val code = event?.optString("code").orEmpty()
         val qr = event?.optString("qr").orEmpty()
-        if (code.matches(Regex("[A-Za-z0-9-]{6,20}"))) Text(code, style = MaterialTheme.typography.headlineMedium)
+        if (event?.optString("connection") == "open") Text("WhatsApp terhubung.")
+        else if (event?.optString("connection") == "close") Text("Koneksi WhatsApp terputus.")
+        else if (code.matches(Regex("[A-Za-z0-9-]{6,20}"))) Text(code, style = MaterialTheme.typography.headlineMedium)
         else if (qr.isNotEmpty()) {
             val image = remember(qr) {
                 runCatching {
@@ -40,6 +46,6 @@ internal fun LinkDialog(file: File, close: () -> Unit) {
             }
             if (image != null) Image(image, "QR perangkat tertaut WhatsApp", Modifier.size(240.dp))
             else Text("QR tidak dapat ditampilkan.")
-        } else Text("Menunggu proyek Baileys yang mendukung adapter KynHost.")
+        } else Text("Menunggu adapter Baileys. Proyek dapat memuat adapter dari KYNHOST_BAILEYS_ADAPTER.")
     }, confirmButton = { TextButton(onClick = close) { Text("Tutup") } })
 }

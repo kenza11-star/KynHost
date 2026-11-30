@@ -38,6 +38,29 @@ internal class ProjectStore(private val root: File) {
         }
     }
 
+    fun variables(name: String): Map<String, String> = readEnvironment(name).lineSequence()
+        .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+        .associate { it.substringBefore('=') to it.substringAfter('=') }
+
+    fun authDirectory(project: File, home: File, variables: Map<String, String>): File {
+        val relative = variables["KYNHOST_AUTH_PATH"]
+        if (relative.isNullOrBlank()) return File(home, "session").also {
+            require(it.canonicalFile == it.absoluteFile) { "Folder sesi tidak valid." }
+        }
+        val inHome = relative.startsWith("~/")
+        val path = relative.removePrefix("~/")
+        val parts = path.split('/')
+        require(parts.size <= 16 && parts.all { it.matches(Regex("[A-Za-z0-9_.-]{1,80}")) &&
+            it !in setOf(".", "..", ".git", "node_modules") && !it.startsWith(".kynhost-session-") }) {
+            "KYNHOST_AUTH_PATH harus menunjuk folder sesi di dalam proyek atau HOME."
+        }
+        val directory = File(if (inHome) home else project.canonicalFile, path)
+        require(directory.canonicalFile == directory.absoluteFile && (!directory.exists() || directory.isDirectory)) {
+            "Folder sesi tidak valid."
+        }
+        return directory
+    }
+
     fun importGitHub(repository: String, name: String) {
         val match = Regex("https://github[.]com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/?")
             .matchEntire(repository.trim()) ?: error("Gunakan URL repositori publik github.com.")
