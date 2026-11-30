@@ -31,6 +31,7 @@ prefix="$(bash -c '. scripts/properties.sh; printf "%s" "$TERMUX_PREFIX"')"
 test "$prefix" = /data/data/com.kynx.kynhost/files/usr
 # At the pinned revision the libbz2 recipe also installs bzip2, bzcat and bunzip2.
 sed -i 's/PACKAGES+=("bzip2")/PACKAGES+=("libbz2")/' scripts/build-bootstraps.sh
+sed -i "s#invisible-mirror.net/archives/dialog/dialog-#invisible-island.net/archives/dialog/dialog-#" packages/dialog/build.sh
 ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --android10 --architectures "$arch" \
   --add nodejs-lts --add npm --add git --add bash --add openssl --add ffmpeg --add python \
   --add make --add libllvm --add util-linux
