@@ -32,6 +32,12 @@ test "$prefix" = /data/data/com.kynx.kynhost/files/usr
 # At the pinned revision the libbz2 recipe also installs bzip2, bzcat and bunzip2.
 sed -i 's/PACKAGES+=("bzip2")/PACKAGES+=("libbz2")/' scripts/build-bootstraps.sh
 sed -i "s#invisible-mirror.net/archives/dialog/dialog-#invisible-island.net/archives/dialog/dialog-#" packages/dialog/build.sh
+# The libsrt v1.5.7 tag archive no longer matches the pinned Termux checksum.
+# Pin the release commit and verify its archive with a fixed checksum.
+sed -i \
+  -e 's#^TERMUX_PKG_SRCURL=.*#TERMUX_PKG_SRCURL=https://github.com/Haivision/srt/archive/899348d8318eb9a3c5a5b6ec43c4a1114288773a.tar.gz#' \
+  -e 's/^TERMUX_PKG_SHA256=.*/TERMUX_PKG_SHA256=82050d96a1a55d54b423fed4ad80ddb6f30b31bf33e317ffd6726c91ee9a6170/' \
+  packages/libsrt/build.sh
 ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --android10 --architectures "$arch" \
   --add nodejs-lts --add npm --add git --add bash --add openssl --add ffmpeg --add python \
   --add make --add libllvm --add util-linux
